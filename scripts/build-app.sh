@@ -95,7 +95,8 @@ url_scheme=hex
 plutil -replace NSCameraUsageDescription -string "Hex mirrors and records a cabled iPhone's screen for a capture." "$bundle/Contents/Info.plist"
 rm -rf "$icon_output"
 mkdir -p "$icon_output"
-xcrun actool "$root/app/AppIcon.icon" \
+# This fork's own icon, so its builds are easy to tell from the released Hex.
+xcrun actool "$root/app/fork/AppIcon.icon" \
   --compile "$icon_output" \
   --platform macosx \
   --minimum-deployment-target 15.0 \
