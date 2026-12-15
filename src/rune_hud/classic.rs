@@ -282,13 +282,8 @@ impl ClassicModel {
                 self.demo_voice = Some(0.0);
             }
             DictationIndicatorEvent::Started => {
-                // The entrance starts fully transparent and eases in. Nothing
-                // of the show itself is late: Rune commits this frame and
-                // draws it into the retained macOS panel at alpha zero before
-                // ordering the panel in (`show_fading` → `refresh_for_reveal_at`
-                // → `warm_frame`), so the first frame the screen gets is this
-                // one, never a stale or blank one. The fade is the entrance,
-                // and it is deliberate.
+                // The entrance starts fully transparent and eases in. The fade
+                // is deliberate: nothing of the show itself is late.
                 self.demo_voice = None;
                 self.capturing = true;
                 self.editing = false;

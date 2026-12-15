@@ -2,16 +2,8 @@
 //! bar, in it, or out of the notch (`hud_placement`), from `NSScreen`'s
 //! metrics, and kept on every Space. The main thread's pump hands it the
 //! listener's events.
-//!
-//! A start's reveal needs no extra pre-paint here: the HUD's overlay prewarms
-//! and macOS keeps its panel, so Rune commits and draws the reveal frame into
-//! that retained panel at alpha zero before it orders the panel in
-//! (`show_fading` → `refresh_for_reveal_at`), and the first frame on screen
-//! is the current one. The pump only has to keep frames coming while
-//! [`DictationIndicatorUi::animating`] is true.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
@@ -21,7 +13,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSNumber, NSRect, NSString};
 use rune::{DisplayTarget, NativeDisplayId, OverlayHandle, OverlayPlacement};
 
-use super::{Hud, HudEvent, HudSender, LIVE_TEXT_GAP, WINDOW, rehome, set_live_text};
+use super::{Hud, HudEvent, HudSender, LIVE_TEXT_GAP, WINDOW, set_live_text};
 use crate::app_settings::IndicatorPosition;
 use crate::rune_hud::hud_placement;
 use crate::rune_ui::live_text::Spot;
@@ -137,27 +129,11 @@ fn live_text_beside(
     }
 }
 
-/// An activation-policy change is waiting for the HUD's panel: changing it
-/// (the Dock icon follows Settings) can tie Rune's panel to one Space while
-/// AppKit still reports every Space (#1725). It outlives the call that made
-/// it, because the startup one can come before Rune makes the panel, and the
-/// first pump tick after that re-asserts it.
 static ACTIVATION_POLICY_CHANGED: AtomicBool = AtomicBool::new(false);
 
 /// Records that the activation policy changed, so the pump's next tick
 /// re-asserts the HUD panel's collection behaviors.
 pub(crate) fn activation_policy_changed() {
-    ACTIVATION_POLICY_CHANGED.store(true, Ordering::Release);
-}
-
-/// Whether a change recorded by [`activation_policy_changed`] still waits for
-/// a panel to repair; a caller that repairs takes it.
-fn take_activation_policy_changed() -> bool {
-    ACTIVATION_POLICY_CHANGED.swap(false, Ordering::AcqRel)
-}
-
-/// Keeps a taken change for the next tick: there was no panel to repair yet.
-fn keep_activation_policy_changed() {
     ACTIVATION_POLICY_CHANGED.store(true, Ordering::Release);
 }
 
@@ -181,67 +157,17 @@ fn apply_behavior(panel: &NSWindow) {
     panel.setCollectionBehavior(intended_behavior());
 }
 
-/// The behaviors a re-home orders the panel in with: the intended ones with
-/// `MoveToActiveSpace` in place of `CanJoinAllSpaces` (AppKit takes only one
-/// of the two). Writing the intended mask back does not move a panel the
-/// window server has tied to one Space, notably another application's
-/// full-screen Space while Hex is a Regular (Dock) app (#2875); ordering it in
-/// with this one should put it on the active Space, as AppKit documents for
-/// `MoveToActiveSpace` (not yet observed fixing #2875 on hardware).
-fn pull_behavior() -> NSWindowCollectionBehavior {
-    let all_spaces = NSWindowCollectionBehavior::CanJoinAllSpaces.0;
-    NSWindowCollectionBehavior(
-        (intended_behavior().0 & !all_spaces) | NSWindowCollectionBehavior::MoveToActiveSpace.0,
-    )
-}
-
-/// Orders the panel out, orders it back in regardless with
-/// [`pull_behavior`] so it should land on whichever Space is active, then
-/// writes the intended behaviors so it joins every Space from there. That
-/// write has no clear first, unlike [`apply_behavior`]: the mask is
-/// [`pull_behavior`] at that point, so the write is a change AppKit applies,
-/// and a clear would leave the shown panel without `FullScreenAuxiliary` on
-/// another application's full-screen Space, which could move it off again.
-/// This reorders the panel but leaves Rune's presence state and alpha alone.
-fn rehome_panel(panel: &NSWindow) {
-    panel.orderOut(None);
-    panel.setCollectionBehavior(pull_behavior());
-    panel.orderFrontRegardless();
-    panel.setCollectionBehavior(intended_behavior());
-}
-
 /// The pump's handle on the HUD (main thread).
 pub(crate) struct DictationIndicatorUi {
     hud: HudSender,
-    /// The HUD's panel and the window number it had when found: Rune makes a
-    /// new window, with a new number, when it remakes the overlay.
-    panel: Option<(u32, Retained<NSWindow>)>,
-    /// This show's re-home attempts: a stranding gets a bounded few, and a
-    /// panel seen on the active Space, a hide, or a new dictation starts the
-    /// budget over.
-    rehome: rehome::Rehome,
-    /// A hide was sent for a finished HUD stranded on another Space, and
-    /// `shown` has not flipped yet: send it once.
-    hiding_stranded: bool,
 }
 
 impl DictationIndicatorUi {
     pub(crate) fn new(hud: HudSender) -> Self {
-        Self {
-            hud,
-            panel: None,
-            rehome: rehome::Rehome::default(),
-            hiding_stranded: false,
-        }
+        Self { hud }
     }
 
-    pub(crate) fn handle(&mut self, event: HudEvent) {
-        if matches!(&event, HudEvent::Started) {
-            // Each dictation gets its own re-home attempts, even when a
-            // stranded HUD never got to hide since the last one (#3690).
-            self.rehome.started();
-            self.hiding_stranded = false;
-        }
+    pub(crate) fn handle(&self, event: HudEvent) {
         self.hud.send(event);
     }
 
@@ -254,21 +180,8 @@ impl DictationIndicatorUi {
         )
     }
 
-    /// Keeps a showing HUD on the pointer's screen and the active Space, and
-    /// hides it when the indicator is set to Hidden.
-    pub(crate) fn follow_pointer(&mut self) {
-        let animating = self.hud.animating.load(Ordering::Acquire);
-        let shown = self.hud.shown.load(Ordering::Acquire);
-        if !shown {
-            // Each show gets a fresh budget.
-            self.rehome.hide();
-            self.hiding_stranded = false;
-            return;
-        }
-        if let Some(mtm) = MainThreadMarker::new() {
-            self.rehome_on_active_space(mtm);
-        }
-        if !animating {
+    pub(crate) fn follow_pointer(&self) {
+        if !self.animating() {
             return;
         }
         self.hud.overlay.update_if(|hud, _| {
@@ -277,153 +190,38 @@ impl DictationIndicatorUi {
         });
     }
 
-    /// The HUD's panel, found among the app's windows once per Rune window.
-    fn panel(&mut self, mtm: MainThreadMarker) -> Option<(u32, Retained<NSWindow>)> {
-        let Some(number) = self.hud.overlay.window_number() else {
-            self.panel = None;
-            return None;
-        };
-        if let Some((cached, panel)) = &self.panel
-            && *cached == number
-        {
-            return Some((number, panel.clone()));
-        }
+    fn panel(&self, mtm: MainThreadMarker) -> Option<(u32, Retained<NSWindow>)> {
+        let number = self.hud.overlay.window_number()?;
         let panel = NSApplication::sharedApplication(mtm)
             .windows()
             .iter()
-            .find(|window| window.windowNumber() == number as isize);
-        let Some(panel) = panel else {
-            self.panel = None;
-            return None;
-        };
-        self.panel = Some((number, panel.clone()));
+            .find(|window| window.windowNumber() == number as isize)?;
         Some((number, panel))
     }
 
-    /// Re-asserts the HUD panel's collection behaviors after a Dock-icon
-    /// (activation policy) change, once per change. A hidden panel only gets
-    /// them written again, so a hide Rune has queued is not undone, and that
-    /// spends no repair attempt; a shown one is ordered out, written, and
-    /// ordered back in whatever AppKit says about the active Space, since the
-    /// change can leave that answer wrong (#1725). A change with no panel yet
-    /// waits for the first one.
-    pub(crate) fn reassert_after_activation_policy_change(&mut self) {
-        if !take_activation_policy_changed() {
+    /// An activation-policy change can tie a shown panel to one Space while
+    /// AppKit still reports every Space (#1725). A hidden HUD has no panel,
+    /// and Rune gives the next show's new one its behaviors.
+    pub(crate) fn reassert_after_activation_policy_change(&self) {
+        if !ACTIVATION_POLICY_CHANGED.swap(false, Ordering::AcqRel) {
             return;
         }
-        let Some(mtm) = MainThreadMarker::new() else {
-            keep_activation_policy_changed();
-            return;
-        };
-        let Some((number, panel)) = self.panel(mtm) else {
-            // Rune makes the panel when it first shows the overlay.
-            keep_activation_policy_changed();
+        let Some((number, panel)) = MainThreadMarker::new().and_then(|mtm| self.panel(mtm)) else {
             return;
         };
         // A HUD on its way out stays visible until Rune applies the hide.
-        let visible = self.hud.shown.load(Ordering::Acquire) && panel.isVisible();
-        // Read before the repair: the window server applies it later, and the
-        // pump's next ticks log whether it took.
-        let active_space = panel.isOnActiveSpace();
-        match self.rehome.reassert(Instant::now(), visible) {
-            rehome::Repair::None => {}
-            rehome::Repair::Mask => apply_behavior(&panel),
-            rehome::Repair::Rehome => rehome_panel(&panel),
+        if !self.hud.shown.load(Ordering::Acquire) || !panel.isVisible() {
+            return;
         }
+        let was_on_active_space = panel.isOnActiveSpace();
+        panel.orderOut(None);
+        apply_behavior(&panel);
+        panel.orderFrontRegardless();
         tracing::info!(
             window = number,
-            visible,
-            active_space,
+            was_on_active_space,
             "re-asserted the dictation HUD's collection behaviors after a Dock icon change"
         );
-    }
-
-    /// Puts a shown HUD back on the active Space. Changing the activation
-    /// policy (the Dock icon follows Settings) can tie Rune's panel to one
-    /// Space while AppKit still reports `CanJoinAllSpaces`, and Rune repairs
-    /// that only as its panel shows (#1084). The panel is ordered out and back
-    /// in with `MoveToActiveSpace`, then given the intended mask again
-    /// ([`rehome_panel`], #2875), so this reorders the panel but leaves Rune's
-    /// presence state and alpha alone. The window server applies that later,
-    /// so an attempt is judged, and logged, only on a later tick: one that
-    /// still finds the panel elsewhere after [`rehome::wait`] counts it and
-    /// tries again with a longer wait, for at most [`rehome::MAX_REPAIRS`]
-    /// attempts, reset when the panel is seen on the active Space, the HUD
-    /// hides, or a dictation starts, so a repair that did not take cannot
-    /// loop. A finished HUD left stranded is hidden there
-    /// ([`Self::hide_if_stranded_and_done`]).
-    fn rehome_on_active_space(&mut self, mtm: MainThreadMarker) {
-        let Some((number, panel)) = self.panel(mtm) else {
-            return;
-        };
-        // Rune applies the queued show later than `shown` flips.
-        let located = if !panel.isVisible() {
-            rehome::Located::Hidden
-        } else if panel.isOnActiveSpace() {
-            rehome::Located::Active
-        } else {
-            rehome::Located::Elsewhere
-        };
-        let decision = self.rehome.decide(Instant::now(), located);
-        match decision.confirmed {
-            None if decision.repair == rehome::Repair::Rehome => tracing::info!(
-                window = number,
-                "the dictation HUD is on another Space; re-homing it"
-            ),
-            None => {}
-            Some(rehome::Confirmed::Repaired { attempts }) => tracing::info!(
-                window = number,
-                attempts,
-                "the dictation HUD is on the active Space again after re-homing"
-            ),
-            Some(rehome::Confirmed::Stranded {
-                attempts,
-                next: Some(next),
-            }) => tracing::info!(
-                window = number,
-                attempts,
-                next_try_ms = next.as_millis() as u64,
-                "the dictation HUD is still on another Space; re-homing it again"
-            ),
-            Some(rehome::Confirmed::Stranded {
-                attempts,
-                next: None,
-            }) => tracing::warn!(
-                window = number,
-                attempts,
-                "the dictation HUD is still on another Space; giving up until it shows again"
-            ),
-        }
-        if decision.repair == rehome::Repair::Rehome {
-            rehome_panel(&panel);
-        }
-        self.hide_if_stranded_and_done(number, located);
-    }
-
-    /// Hides a HUD whose dictation ended while its panel is stuck on another
-    /// Space after every re-home failed. The HUD hides itself only from a
-    /// drawn frame, and a panel on a Space the user is not on draws none, so
-    /// it stayed "shown" there across later dictations, each of which then
-    /// reused the stuck panel instead of showing afresh (#2875, #3690). A
-    /// recording's HUD is left alone so its attempts can still land.
-    fn hide_if_stranded_and_done(&mut self, number: u32, located: rehome::Located) {
-        if self.hiding_stranded
-            || located != rehome::Located::Elsewhere
-            || !self.rehome.spent()
-            || self.hud.recording.load(Ordering::Acquire)
-        {
-            return;
-        }
-        self.hiding_stranded = true;
-        tracing::info!(
-            window = number,
-            "the dictation HUD finished on another Space; hiding it there"
-        );
-        self.hud.overlay.update_if(|hud, _| {
-            let shown = hud.is_shown();
-            hud.hide();
-            shown
-        });
     }
 }
 
