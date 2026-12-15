@@ -19,7 +19,9 @@ if [ "${HEX_RELEASE_UNSIGNED:-}" = 1 ]; then
   bundle_id=anomaly.hex
 elif [ "${HEX_TEST_BUILD:-}" = 1 ]; then
   team_id=
-  identity=-
+  # A certificate name here keeps macOS's permission grants across builds. An
+  # ad-hoc signature changes with every build, and the grants go with it.
+  identity=${HEX_SIGN_IDENTITY:--}
   app_name="Hex (Fork)"
   bundle_id=anomaly.hex.test
 else
@@ -45,6 +47,8 @@ executable="$bundle/Contents/MacOS/$executable_name"
 sign() {
   if [ "$identity" = - ]; then
     codesign --force --sign - "$@"
+  elif [ -z "$team_id" ]; then
+    codesign --force --timestamp=none --options runtime --sign "$identity" "$@"
   else
     codesign --force --timestamp --options runtime --sign "$identity" "$@"
   fi
