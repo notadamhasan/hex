@@ -354,9 +354,13 @@ pub struct LabsSettings {
     /// On Wayland, a screen capture asks the desktop for the monitor under the
     /// pointer, and each monitor keeps its own ScreenCast choice (Linux).
     pub annotate_pointer_screen: bool,
-    /// The screenshot shortcut takes an area or a window (macOS); its
-    /// shortcut and folder are `screenshots.*`.
+    /// The capture toolbar opens from a shortcut on macOS; direct capture
+    /// shortcuts, still settings and delivery live under `screenshots.*`.
     pub screenshots: bool,
+    /// Records the screen independently of Annotate and Screenshots, with its
+    /// own shortcut, settings and start/stop flow (macOS, Windows and Linux
+    /// capture builds; Labs › Screen recording).
+    pub screen_recording: bool,
     /// A written Annotate capture copies as one light zip file (macOS,
     /// Linux, and Windows).
     pub copy_capture_zip: bool,
@@ -372,8 +376,8 @@ pub struct LabsSettings {
     /// Mute the microphone while recording).
     pub meeting_microphone_mute: bool,
     /// While a meeting records, a dictation's capture leaves the microphone
-    /// out of the meeting's track; the call's audio keeps recording (macOS;
-    /// Labs › Leave dictation out of meetings, issue 4036).
+    /// out of the meeting's track; the call's audio keeps recording (macOS and
+    /// Windows; Labs › Leave dictation out of meetings, issues 4036 and 4106).
     pub meeting_exclude_dictation: bool,
     /// Hide the elapsed-time timer beside Hex's icon in the menu bar while a
     /// meeting records; the recording icon and the timer inside the menu stay
@@ -851,6 +855,7 @@ impl Default for LabsSettings {
             gnome_annotate: false,
             annotate_pointer_screen: false,
             screenshots: false,
+            screen_recording: false,
             copy_capture_zip: false,
             stop_any_call_recording: false,
             meeting_api_status: false,

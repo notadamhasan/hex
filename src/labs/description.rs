@@ -169,7 +169,7 @@ impl Feature {
                 "On GNOME, show Annotate's recording controls and drawing over your screen, through XWayland while XWayland is running; Esc can't stop drawing there, so use the pen button or let go of a held Annotate key"
             }
             Self::Screenshots => {
-                "Take a screenshot of an area or a window with a shortcut (Command-Shift-4 by default): copied, saved, and shown in the corner"
+                "Open the capture toolbar with a shortcut (Control-Option-Command-1 by default in dev builds, Command-Shift-4 in stable builds) to take a screenshot of an area or a window: copied, saved, and shown in the corner"
             }
             Self::CopyCaptureZip => {
                 "A finished Annotate capture copies as one zip file, without the video or audio."
@@ -294,6 +294,9 @@ impl Feature {
             Self::MiddleMouseDictation => {
                 "Hold the middle mouse button for half a second to start a hands-free dictation and long-press again to finish; the dictation shortcut can finish it too, and a long press finishes a hands-free dictation the shortcut started. Clicks still reach the app, and Escape cancels a hands-free dictation and stays out of the app (macOS)"
             }
+            Self::ScreenRecording => {
+                "Record the screen with its own shortcut, audio and delivery settings, independent of Annotate and Screenshots (labs.screen_recording, macOS, Windows, Linux)"
+            }
             Self::ScreenshotAutoClose => {
                 "With Screenshots on, each shot's or recording's card in the corner closes by itself once it has rested five seconds with the pointer off it, no note on it, and not open in the editor; moving the pointer onto a card holds it, and the count starts again when the pointer leaves. The file is already saved, and Restore Last Capture brings a closed card back. Off, cards stay until you close them (macOS)"
             }
@@ -376,7 +379,7 @@ impl Feature {
                 "Draw every settings view in flat groups with headings on the rows' text edge, roomier rows and optional row icons, and shortcut keys without a tray until you point at them. General is regrouped to follow a dictation: Shortcut, Microphone, Transcription, Spelling, While dictating, History, App, then Agents. Rows get plainer names and subtitles, the update channel becomes a Get Dev builds switch, and an optional shortcut's recorder has a ⌫ key that turns it off. The sidebar gets a Search field whose results replace its items until it's cleared (Command-F or Ctrl+F focuses it, Command-K or Ctrl+K still opens the search pop-up), taller items with a glyph on a shaded tile, Labs last, and a quieter footer with a compact Restart to update button"
             }
             Self::MeetingExcludeDictation => {
-                "While a meeting records, the microphone's packets go silent in place from a dictation's press until its clip is submitted or cancelled, so dictated words stay out of the meeting's transcript; the call's audio keeps recording, the timeline stays aligned, and a microphone muted by hand stays muted after the dictation (macOS)"
+                "While a meeting records, the microphone's packets go silent in place from the moment a dictation starts recording until its clip is submitted or cancelled, so dictated words stay out of the meeting's transcript; the call's audio keeps recording, the timeline stays aligned, and a microphone muted by hand stays muted after the dictation (macOS and Windows)"
             }
             Self::ToggleStopImmediately => {
                 "In Toggle mode, the press that stops a dictation keeps the audio up to that press and starts transcribing at once, instead of listening a moment longer (up to 0.6 s while speech continues) for a last word. Text can appear sooner, but a press made while still speaking cuts off the end. Holding the shortcut under Tap or hold, Hold mode, the stop phrase, and meetings are unchanged (macOS)"

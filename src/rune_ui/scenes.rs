@@ -504,6 +504,12 @@ pub(super) const SCENES: &[Scene] = &[
     }),
     // Labs › New settings window: the same settings grouped by job.
     ("mac-settings-rows", settings_window),
+    ("mac-settings-rows-reset", |ui| {
+        settings_window(ui);
+        ui.settings.shortcut_mode = crate::dictation::ShortcutMode::Toggle;
+        ui.settings.cancel_hotkey = HotkeyBinding::paste_last_default();
+        ui.settings.paste_last_hotkey = None;
+    }),
     // Local Knobs preview: `mac-settings-rows` with fixture Capture
     // (Screenshots and Annotate) available in the sidebar.
     #[cfg(hex_live_knobs)]
@@ -1217,6 +1223,14 @@ pub(super) const SCENES: &[Scene] = &[
     }),
     // Labs on Windows and Linux: only their OS's labs, groups holding a
     // lab that's on open.
+    #[cfg(hex_capture)]
+    ("windows-labs-recording", |ui| {
+        recording_fixture(ui, platform::Capabilities::WINDOWS)
+    }),
+    #[cfg(hex_capture)]
+    ("linux-labs-recording", |ui| {
+        recording_fixture(ui, platform::Capabilities::LINUX)
+    }),
     ("windows-labs", |ui| {
         *ui = fixture(DesktopShortcuts::Registered);
         ui.platform = platform::PlatformState::preview(platform::Capabilities::WINDOWS);
@@ -1431,4 +1445,27 @@ fn listening(message: Option<&'static str>, held: HotkeyModifiers) -> Capture {
         message,
         held,
     }
+}
+
+/// Filter to one independent Lab; a replay can press Start and Stop without
+/// touching the real listener, microphone, display, or output folder.
+#[cfg(hex_capture)]
+fn recording_fixture(ui: &mut Ui, caps: platform::Capabilities) {
+    *ui = fixture(DesktopShortcuts::Registered);
+    ui.platform = platform::PlatformState::preview(caps);
+    ui.host = platform::PlatformHost::Fixture(Vec::new());
+    ui.settings.capture.enabled = false;
+    ui.settings.labs.screenshots = false;
+    ui.settings.labs.screen_recording = true;
+    ui.settings.screenshots.record_hotkey = None;
+    ui.settings.screenshots.folder = Some(
+        if caps.os == platform::Os::Windows {
+            r"C:\Videos\Hex"
+        } else {
+            "/home/demo/Videos/Hex"
+        }
+        .into(),
+    );
+    ui.labs_open = true;
+    ui.lab_store.search = rune::TextEdit::new("screen recording".to_owned());
 }
