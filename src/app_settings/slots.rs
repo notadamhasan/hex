@@ -32,12 +32,21 @@ pub enum HotkeySlot {
     TerminalPaste,
     /// Toggle mode's cancel shortcut.
     Cancel,
-    /// Labs › Screenshots (macOS).
+    /// Labs › Screenshots' Open capture toolbar shortcut (macOS).
     Screenshot,
-    /// Labs › Screenshots' record shortcut (macOS, with Annotate).
+    /// Labs › Screen recording's record shortcut (capture builds, independent
+    /// Lab).
     ScreenshotRecord,
     /// Labs › Screenshots' text shortcut (macOS, dev builds).
     ScreenshotText,
+    /// Labs › Screenshots' direct area shortcut (macOS, dev builds).
+    ScreenshotArea,
+    /// Labs › Screenshots' window picker shortcut (macOS, dev builds).
+    ScreenshotWindow,
+    /// Labs › Screenshots' direct full-screen shortcut (macOS, dev builds).
+    ScreenshotScreen,
+    /// Labs › Screenshots' history overlay shortcut (macOS, dev builds).
+    ScreenshotHistory,
 }
 
 /// Metadata and field accessors for one named `HotkeySlot`.
@@ -183,24 +192,71 @@ impl HotkeySlot {
             reserved_against: |s, _| cfg!(target_os = "macos") && s.labs.screenshots,
         },
         SlotDescriptor {
+            slot: Self::ScreenshotArea,
+            key: "screenshots.area_hotkey",
+            get: |s| s.screenshots.area_hotkey.as_ref(),
+            set: |s, b| s.screenshots.area_hotkey = Some(b),
+            reset: |s| s.screenshots.area_hotkey = HotkeyBinding::screenshot_area_default(),
+            clear: Some(|s| s.screenshots.area_hotkey = None),
+            // Developer-build optional shortcuts count as in use only while
+            // their Lab is on in a dev build.
+            reserved_against: |s, _| {
+                cfg!(target_os = "macos") && crate::dev_build::is_dev_build() && s.labs.screenshots
+            },
+        },
+        SlotDescriptor {
+            slot: Self::ScreenshotWindow,
+            key: "screenshots.window_hotkey",
+            get: |s| s.screenshots.window_hotkey.as_ref(),
+            set: |s, b| s.screenshots.window_hotkey = Some(b),
+            reset: |s| s.screenshots.window_hotkey = HotkeyBinding::screenshot_window_default(),
+            clear: Some(|s| s.screenshots.window_hotkey = None),
+            // Developer-build optional shortcuts count as in use only while
+            // their Lab is on in a dev build.
+            reserved_against: |s, _| {
+                cfg!(target_os = "macos") && crate::dev_build::is_dev_build() && s.labs.screenshots
+            },
+        },
+        SlotDescriptor {
+            slot: Self::ScreenshotScreen,
+            key: "screenshots.screen_hotkey",
+            get: |s| s.screenshots.screen_hotkey.as_ref(),
+            set: |s, b| s.screenshots.screen_hotkey = Some(b),
+            reset: |s| s.screenshots.screen_hotkey = HotkeyBinding::screenshot_screen_default(),
+            clear: Some(|s| s.screenshots.screen_hotkey = None),
+            reserved_against: |s, _| {
+                cfg!(target_os = "macos") && crate::dev_build::is_dev_build() && s.labs.screenshots
+            },
+        },
+        SlotDescriptor {
+            slot: Self::ScreenshotHistory,
+            key: "screenshots.history_hotkey",
+            get: |s| s.screenshots.history_hotkey.as_ref(),
+            set: |s, b| s.screenshots.history_hotkey = Some(b),
+            reset: |s| s.screenshots.history_hotkey = HotkeyBinding::screenshot_history_default(),
+            clear: Some(|s| s.screenshots.history_hotkey = None),
+            reserved_against: |s, _| {
+                cfg!(target_os = "macos") && crate::dev_build::is_dev_build() && s.labs.screenshots
+            },
+        },
+        SlotDescriptor {
             slot: Self::ScreenshotRecord,
             key: "screenshots.record_hotkey",
             get: |s| s.screenshots.record_hotkey.as_ref(),
             set: |s, b| s.screenshots.record_hotkey = Some(b),
-            reset: |s| s.screenshots.record_hotkey = None,
-            clear: None,
-            // A saved record shortcut and Annotate's own capture shortcuts
-            // never share a key while Labs › Screenshots is on, even with
-            // Annotate off; for every other shortcut it counts only while
-            // screenshot recording is available.
-            reserved_against: |s, candidate| {
-                cfg!(target_os = "macos")
-                    && if candidate.is_annotate_capture() {
-                        s.labs.screenshots
-                    } else {
-                        s.screenshot_recording_available()
-                    }
+            reset: |s| {
+                s.screenshots.record_hotkey = if cfg!(target_os = "macos") {
+                    Some(HotkeyBinding::screenshot_record_default())
+                } else {
+                    None
+                };
             },
+            clear: None,
+            // The independent Screen recording Lab owns the record shortcut:
+            // while it is on it reserves against every other active shortcut,
+            // including Annotate's active capture shortcuts; while off it
+            // holds no key against other shortcuts.
+            reserved_against: |s, _| s.screen_recording_on(),
         },
         SlotDescriptor {
             slot: Self::ScreenshotText,
@@ -256,20 +312,6 @@ impl HotkeySlot {
             .iter()
             .map(|desc| desc.slot)
             .chain((0..settings.extra_dictation_hotkeys.len()).map(Self::ExtraDictation))
-    }
-
-    /// One of Annotate's own capture shortcuts: its capture, and its 15 s
-    /// replay.
-    pub fn is_annotate_capture(self) -> bool {
-        #[cfg(hex_capture)]
-        {
-            matches!(self, Self::Capture | Self::CaptureReplay)
-        }
-        #[cfg(not(hex_capture))]
-        {
-            let _ = self;
-            false
-        }
     }
 
     /// The current binding saved in this slot, if bound.
@@ -395,8 +437,9 @@ impl AppSettings {
     /// other slot reserved against `slot` (each active Labs › More dictation
     /// shortcuts row included). The two capture shortcuts never share a key,
     /// on or off, since turning captures on can't pull them apart. A saved
-    /// Screenshots record shortcut and Annotate's capture shortcuts never
-    /// share a key while the Lab is on, whether Annotate is on or off.
+    /// Screenshots record shortcut never shares a key with Annotate's active
+    /// capture shortcuts, and on macOS it never shares one with Annotate's
+    /// saved capture shortcuts either, whether the Lab or Annotate is on.
     /// Screenshots' text shortcut never holds a key against another
     /// shortcut: a saved one wins and the text shortcut waits for a free
     /// key.
@@ -507,7 +550,13 @@ pub fn check_shortcut_policy(
         && binding.uses_microphone_key()
         && matches!(
             slot,
-            HotkeySlot::Screenshot | HotkeySlot::ScreenshotRecord | HotkeySlot::ScreenshotText
+            HotkeySlot::Screenshot
+                | HotkeySlot::ScreenshotRecord
+                | HotkeySlot::ScreenshotText
+                | HotkeySlot::ScreenshotArea
+                | HotkeySlot::ScreenshotWindow
+                | HotkeySlot::ScreenshotScreen
+                | HotkeySlot::ScreenshotHistory
         )
     {
         return Err(ShortcutRefusal::MicrophoneKeyOnScreenshot);
