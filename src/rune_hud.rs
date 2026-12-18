@@ -28,6 +28,8 @@ use painter::clear_pass;
 mod macos;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{activation_policy_changed, pointer_screen, screen_by_id, screen_number};
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) mod rehome;
 pub(crate) mod spring;
 /// Windows' first-frame watch and its failure backoff; see its module docs.
 mod watch;
@@ -107,6 +109,9 @@ pub(crate) struct HudSender {
     recording: Arc<AtomicBool>,
     #[cfg(target_os = "macos")]
     animating: Arc<AtomicBool>,
+    /// `Hud::shown`, so the pump can check the panel's Space without reading
+    /// the overlay's state. It flips when a show or hide is requested, before
+    /// Rune applies the queued one.
     #[cfg(target_os = "macos")]
     shown: Arc<AtomicBool>,
     #[cfg(target_os = "windows")]
@@ -358,6 +363,9 @@ pub(crate) struct Hud {
     /// The overlay itself, to show and hide it.
     this: Option<OverlayHandle<Hud>>,
     presence: HudPresence,
+    /// Lock-free mirror of `presence` for the macOS main-thread pump's Space
+    /// check. Updated only through `set_presence`; the pump also checks
+    /// `panel.isVisible()` for the gap before Rune applies a queued show/hide.
     #[cfg(target_os = "macos")]
     shown: Arc<AtomicBool>,
     /// Hover Lock -> Submit spring, hover flag, and overlay input mode.
@@ -740,18 +748,17 @@ const EXIT_FADE: Duration = Duration::from_millis(120);
 
 /// How long the hidden HUD keeps its GPU surface: the device it holds costs
 /// about 150 MB and the GPU driver's threads waking some 65 times a second.
-/// Windows and macOS give it back, window included, once the HUD's exit fade
-/// ends. On Windows, a hidden topmost window that presented with DXGI let
-/// NVIDIA's Instant Replay take Hex for the running game (#1308). On macOS, a
-/// panel kept across hides can drop out of another app's full-screen Space, and
-/// the next show then lands on a Space the user is not on (#2875). Rune reads a
-/// zero delay as `release_gpu_when_hidden`, the only release macOS honours. The
-/// device itself waits five minutes for the next show either way, so
-/// dictations reuse one device (#1268). The painter goes once Rune's parked
-/// device would also have gone, which is this plus the five minutes Rune parks
-/// a device (`PAINTER_IDLE`, #1431); macOS keeps it.
+/// Windows gives it back, window included, once the HUD's exit fade ends: a hidden
+/// topmost window that presented with DXGI let NVIDIA's Instant Replay take
+/// Hex for the running game (#1308). The device itself waits five minutes for
+/// the next show either way, so dictations reuse one device (#1268). The
+/// painter goes once Rune's parked device would also have gone, which is this
+/// plus the five minutes Rune parks a device (`PAINTER_IDLE`, #1431); macOS
+/// keeps it.
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 const GPU_IDLE: Duration = Duration::from_secs(5 * 60);
+// This fork: macOS gives the window back too, so every dictation gets a new
+// one. A kept panel can drop out of another app's Space and stay lost (#2875).
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 const GPU_IDLE: Duration = Duration::ZERO;
 
@@ -828,9 +835,9 @@ pub(crate) fn install<S: 'static>(app: &mut rune::App<S>) -> HudSender {
         .inset(0.0)
         .interactive(false)
         .options(OverlayOptions {
-            // Rune keeps the HUD's glyph and icon masks across hides, and
-            // on X11 makes its window ahead of the first press; macOS and
-            // Windows make one for each show (`GPU_IDLE`).
+            // The first press never waits on the window: macOS keeps the
+            // panel drawn at alpha zero; elsewhere only the window waits,
+            // and its GPU surface comes with the show (`release_gpu_after`).
             prewarm: true,
             #[cfg(not(target_os = "macos"))]
             display: display(),

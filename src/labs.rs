@@ -1357,6 +1357,7 @@ mod tests {
             "screenshots.save_file",
             "screenshots.copy_file",
             "screenshots.quick_access",
+            "screenshots.confirm_delete",
             "screenshots.destination",
         ] {
             assert_eq!(Feature::for_settings_key(key), Some(Feature::Screenshots));
@@ -1437,5 +1438,22 @@ mod tests {
             "the saved switch is untouched"
         );
         assert!(settings.labs.screenshot_auto_close);
+    }
+
+    #[test]
+    fn local_ocr_is_a_dictation_lab_on_every_os_off_by_default() {
+        let feature = Feature::LocalOcr;
+        assert_eq!(feature.name(), "local-ocr");
+        assert_eq!(feature.settings_key(), "labs.local_ocr");
+        assert_eq!(feature.title(), "Read text from screen");
+        assert_eq!(feature.group(), Group::Dictation);
+        assert_eq!(feature.audience(), Audience::Everyone);
+        assert_eq!(feature.oses(), &[Os::Macos, Os::Windows, Os::Linux]);
+        assert_eq!(feature.added(), 20261218);
+        assert!(!feature.on(&AppSettings::default()));
+        assert!(feature.on_this_os());
+        assert_eq!(Feature::from_name("local-ocr"), Some(feature));
+        assert_eq!(Feature::for_settings_key("labs.local_ocr"), Some(feature));
+        assert!(!local_ocr());
     }
 }

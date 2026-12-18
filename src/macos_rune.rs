@@ -997,6 +997,8 @@ impl Pump {
         while let Ok(event) = self.indicator_events.try_recv() {
             indicator.handle(event);
         }
+        // A Dock icon change repairs the panel once even where AppKit still
+        // reports the active Space, before the usual per-tick check.
         indicator.reassert_after_activation_policy_change();
         indicator.follow_pointer();
         while let Ok(call) = self.developer_calls.try_recv() {

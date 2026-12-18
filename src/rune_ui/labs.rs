@@ -709,6 +709,9 @@ fn rows(ui: &Ui) -> Vec<Row> {
     rows.push(row(Feature::Appearance, Some(&PANEL)));
     rows.push(row(Feature::ClassicIndicator, Some(&WAVE)));
     rows.push(row(Feature::RiseAndFallSounds, Some(&VOLUME)));
+    // Every OS's dictation can read text from the focused window screenshot
+    // locally and add it as context.
+    rows.push(row(Feature::LocalOcr, Some(&BOOK)));
     if caps.meetings {
         rows.push(row(Feature::MeetingShortcut, Some(&KEYBOARD)));
         rows.push(row(Feature::MeetingAudioSource, None));
@@ -717,6 +720,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
         // macOS's menu bar, capsule, and Meetings pane offer the switch.
         if cfg!(target_os = "macos") {
             rows.push(row(Feature::MeetingMicrophoneMute, None));
+            rows.push(row(Feature::MeetingPause, None));
         }
         // The macOS and Windows dictation loops both mark their captures for
         // the meeting track.
@@ -998,6 +1002,10 @@ fn rows(ui: &Ui) -> Vec<Row> {
         ..row(Feature::KQuantModels, None)
     });
     rows.push(row(Feature::PickerDownloaded, None));
+    // Windows' SSPI gives the signed-in user's proxy sign-in.
+    if caps.os == super::platform::Os::Windows {
+        rows.push(row(Feature::WindowsProxySignIn, None));
+    }
     // The card names the kinds the drop target offers, unless an
     // organization's lock already says why it can't be used.
     let drop = row(Feature::DropTranscribe, Some(&WAVE));
@@ -1208,6 +1216,9 @@ fn flip(ui: &mut Ui, lab: Lab) {
         Feature::PauseBrowser if on && !ui.platform.system_audio => {
             ui.ask(super::platform::PlatformRequest::SystemAudio);
         }
+        // Both the featured card and its normal row toggle through `flip`.
+        #[cfg(all(target_os = "macos", hex_capture))]
+        Feature::LocalOcr if on => super::screen_recording::request(),
         _ => {}
     }
 }
@@ -1332,6 +1343,10 @@ fn extras(ui: &Ui, p: Paint, entry: &Row, layer: &mut Vec<El>) -> Option<El> {
         Lab::Feature(Feature::Screenshots) => Some(screenshots::body(ui, p)),
         #[cfg(hex_capture)]
         Lab::Feature(Feature::ScreenRecording) => Some(recording::card(ui, p)),
+        #[cfg(all(target_os = "macos", hex_capture))]
+        Lab::Feature(Feature::LocalOcr) => {
+            super::screen_recording::row(ui, p, "local-ocr-screen-recording")
+        }
         _ => None,
     }
 }

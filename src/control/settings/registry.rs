@@ -881,6 +881,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: while a meeting records, Mute microphone leaves Hex's microphone out of the recording and Unmute microphone puts it back; the call's own audio keeps recording and transcribing (macOS)",
     ),
     key(
+        "labs.meeting_pause",
+        Kind::Bool,
+        "Labs: while a meeting records, Pause in the recording capsule leaves both the microphone and the call's audio out of the recording until Resume, and the recording carries on as the same meeting (macOS)",
+    ),
+    key(
         "labs.meeting_radar",
         Kind::Bool,
         "Labs: mute call playback to your ears while Hex keeps recording and transcribing, and alert on watched names or topics in remote speech (macOS, developer builds)",
@@ -919,6 +924,11 @@ pub(super) const KEYS: &[Key] = &[
         "labs.picker_downloaded",
         Kind::Bool,
         "Labs: the speech model picker's All speech models view offers Only downloaded models, with the space they take",
+    ),
+    key(
+        "labs.windows_proxy_sign_in",
+        Kind::Bool,
+        "Labs: when a proxy asks for a sign-in (Negotiate or NTLM), Hex signs in to it with your Windows account, so model downloads get through; only the proxy sees the sign-in (Windows)",
     ),
     key(
         "labs.yolo_mode",
@@ -1100,6 +1110,11 @@ pub(super) const KEYS: &[Key] = &[
         "labs.translate",
         Kind::Bool,
         "Labs: hold translate_hotkey to speak and translate into translate_target, then show and speak the result (macOS 26+)",
+    ),
+    key(
+        "labs.local_ocr",
+        Kind::Bool,
+        "Labs: read text from the focused window screenshot locally and add it as dictation context",
     ),
     key(
         "meetings.enabled",
