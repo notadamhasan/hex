@@ -136,9 +136,11 @@ impl Feature {
             Self::ToggleStopImmediately => "Stop immediately in Toggle mode",
             Self::MeetingExcludeDictation => "Leave dictation out of meetings",
             Self::MeetingPause => "Pause meeting recordings",
+            Self::MeetingImportCli => "Import audio from the command line",
             Self::Translate => "Translate",
             Self::WindowsProxySignIn => "Sign in to proxies with Windows",
             Self::LocalOcr => "Read text from screen",
+            Self::KeyboardShortcuts => "Keyboard shortcuts",
         }
     }
 
@@ -425,6 +427,9 @@ impl Feature {
             Self::MeetingMicrophoneMute => {
                 "Adds a mute button to meeting recordings. Hex keeps recording the call's audio but leaves out your microphone until you unmute."
             }
+            Self::MeetingImportCli => {
+                "Adds hex meetings import, so scripts and Shortcuts can turn an audio file into a meeting, as Import audio… does."
+            }
             Self::MeetingPause => {
                 "Adds Pause to the recording capsule. While paused, Hex leaves out your microphone and the call's audio, and Resume carries on in the same meeting."
             }
@@ -529,6 +534,7 @@ impl Feature {
             Self::LocalOcr => {
                 "Read text from the focused window screenshot with local OCR and add it as dictation context"
             }
+            Self::KeyboardShortcuts => "List available shortcuts. Requires New settings window.",
         }
     }
 }

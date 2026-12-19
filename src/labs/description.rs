@@ -288,6 +288,9 @@ impl Feature {
             Self::MeetingMicrophoneMute => {
                 "Mute Hex's microphone while a meeting records, from the recording capsule, the Meetings pane, or the menu bar: the call's audio keeps recording and transcribing, and the microphone's packets stay in place as silence until you unmute (macOS)"
             }
+            Self::MeetingImportCli => {
+                "hex meetings import <file> hands a WAV, M4A, MP3, AIFF, or CAF file to the running Hex, which imports it exactly as Meetings › Import audio… does: transcribed locally with your speech model, then summarized and exported like any meeting. --title names the meeting, --started-at places it in the list (the file's creation time by default), and --json prints the new meeting's id. Off, only the Import audio… button imports (macOS)"
+            }
             Self::MeetingPause => {
                 "Pause a meeting recording from its capsule without ending it: until Resume, both the microphone and the call's audio stay in place as silence, so nothing said reaches the transcript, and the recording carries on as one meeting with one transcript (macOS)"
             }
@@ -394,6 +397,7 @@ impl Feature {
             Self::LocalOcr => {
                 "Read text from the focused window screenshot with local OCR and add it as dictation context. On Linux this works on X11, Sway 1.12+ or compatible wlroots, and KDE; GNOME, Hyprland, Niri, and unknown desktops are unsupported. On macOS, this requires Screen Recording permission"
             }
+            Self::KeyboardShortcuts => "List available shortcuts. Requires New settings window.",
         }
     }
 }
